@@ -80,6 +80,13 @@ describe("assertSafeResourceTypeNames", () => {
     expect(() => assertSafeResourceTypeNames([""])).toThrow();
   });
 
+  it("rejects a lower-case initial letter that load would not discover", () => {
+    // The loader only recognises {ResourceType}.ndjson where the resource type
+    // starts with an upper-case letter, so exporting a row whose resource_type
+    // is `patient` would produce a file that a subsequent load silently skips.
+    expect(() => assertSafeResourceTypeNames(["patient"])).toThrow(/patient/);
+  });
+
   it("rejects a value longer than the resource_type column allows", () => {
     const tooLong = "A".repeat(65);
     expect(() => assertSafeResourceTypeNames([tooLong])).toThrow();

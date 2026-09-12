@@ -12,13 +12,16 @@ import { existsSync, mkdirSync } from "fs";
 import { join } from "path";
 
 /**
- * The shape of a FHIR resource type name: a letter followed by letters and
- * digits, no longer than the `resource_type` column (NVARCHAR(64)). Anything
- * else - path separators, spaces, dot segments - is rejected rather than
- * sanitised, because a sanitised name would silently write a resource to a file
- * that `load` would read back as a different resource type.
+ * The shape of a FHIR resource type name: an upper-case letter followed by
+ * letters and digits, no longer than the `resource_type` column
+ * (NVARCHAR(64)). This is deliberately the same shape the loader's filename
+ * pattern accepts (see `parseFilename` in `../loader/discovery.ts`, which
+ * matches `[A-Z][A-Za-z0-9]*`): a name the loader would not recognise - a
+ * lower-case `patient`, a path separator, a space - is rejected rather than
+ * sanitised, because either would produce a file that `load` silently ignores
+ * or reads back as a different resource type.
  */
-const RESOURCE_TYPE_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+const RESOURCE_TYPE_PATTERN = /^[A-Z][A-Za-z0-9]{0,63}$/;
 
 /**
  * Build the output filename for a resource type.

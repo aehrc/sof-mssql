@@ -210,8 +210,15 @@ export async function exportResourceType(
     return rowsWritten;
   } catch (error) {
     output.destroy();
-    // A half-written file would look like a complete export, so remove it.
-    rmSync(path, { force: true });
+    // A half-written file would look like a complete export, so remove it. If
+    // the removal itself fails - the path is a directory, say, or the parent is
+    // not writable - the original error is still the useful one, so the cleanup
+    // failure is swallowed rather than allowed to replace it.
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // Deliberately ignored; see above.
+    }
     throw error;
   }
 }

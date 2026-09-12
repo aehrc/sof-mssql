@@ -178,10 +178,17 @@ example insignificant whitespace between members is dropped - so an export from
 a native `JSON` column is an equivalent, but not necessarily byte-identical,
 rendering of what was loaded.
 
-**Safeguards:** the export fails before writing anything if an output file
-already exists (pass `--overwrite`), if a `resource_type` value is not a valid
-FHIR resource type name, or if a stored resource spans multiple lines and so
-cannot be represented in NDJSON.
+**Safeguards:** two checks run before any file is opened, so a failure leaves
+the output directory untouched: the export fails if one of the output files
+already exists (pass `--overwrite`), and it fails if a `resource_type` value in
+the table is not a valid FHIR resource type name - that is, an upper-case
+letter followed by letters and digits, which is what `load` recognises in a
+filename.
+
+One condition can only be detected while rows are streaming: a stored resource
+that spans multiple lines cannot be represented in NDJSON, so the export stops
+with an error naming the row. The file being written is removed, but files
+already completed for earlier resource types remain on disk.
 
 ### Transpiling ViewDefinitions
 

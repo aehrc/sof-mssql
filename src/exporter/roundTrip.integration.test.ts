@@ -12,7 +12,13 @@
  * @author John Grimes
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "fs";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createLoaderIntegrationHarness } from "../tests/utils/loaderIntegration";
@@ -305,6 +311,25 @@ describe("exportNdjsonFiles safeguards", () => {
         quiet: true,
       }),
     ).rejects.toThrow(/no_such_table_here/);
+  });
+
+  it("reports why the file could not be written, not why cleanup failed", async () => {
+    // A directory in place of the output file makes both the write and the
+    // subsequent tidy-up fail; the error the user sees must be the one that
+    // explains the problem.
+    const tableName = await seedTable();
+    const outDir = harness.makeTempDir();
+    mkdirSync(join(outDir, "Patient.ndjson"));
+
+    await expect(
+      exportNdjsonFiles({
+        directory: outDir,
+        database: harness.getDatabaseConfig(),
+        tableName,
+        overwrite: true,
+        quiet: true,
+      }),
+    ).rejects.toThrow(/illegal operation on a directory/);
   });
 
   it("rejects a stored resource that spans multiple lines", async () => {
