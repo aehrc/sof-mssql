@@ -1,8 +1,8 @@
 /**
- * Shared harness for database-backed loader integration tests.
+ * Shared harness for database-backed loader and exporter integration tests.
  *
  * Encapsulates the connection pool lifecycle, native-JSON capability probe,
- * sample NDJSON generation, and per-test table/temp-directory cleanup so the
+ * NDJSON fixture generation, and per-test table/temp-directory cleanup so the
  * individual integration test files stay focused on assertions. The native
  * JSON type is only available on SQL Server 2025+, so callers gate JSON-specific
  * cases on isNativeJsonSupported().
@@ -63,6 +63,28 @@ export interface LoaderIntegrationHarness {
   getJsonColumnType(tableName: string): Promise<JsonColumnType>;
   /** Count the rows in a table. */
   getRowCount(tableName: string): Promise<number>;
+  /** The database configuration the harness connected with. */
+  getDatabaseConfig(): DatabaseConfig;
+  /** Create and register a temporary directory, removed during cleanup. */
+  makeTempDir(): string;
+  /** Write NDJSON lines to `{ResourceType}.ndjson` in a directory. */
+  writeNdjson(directory: string, resourceType: string, lines: string[]): string;
+  /** Load a directory of NDJSON files, returning the rows loaded. */
+  loadDirectory(
+    directory: string,
+    tableName: string,
+    resourceJsonDataType?: string,
+  ): Promise<number>;
+  /** Insert a single row directly, bypassing the loader. */
+  insertResource(
+    tableName: string,
+    resourceType: string,
+    json: string,
+  ): Promise<void>;
+  /** Read every row as `[resourceType, parsed json]` pairs, ordered by id. */
+  getResources(
+    tableName: string,
+  ): Promise<Array<{ resourceType: string; resource: unknown }>>;
 }
 
 /**
@@ -91,11 +113,29 @@ export function createLoaderIntegrationHarness(): LoaderIntegrationHarness {
     return databaseConfig;
   }
 
-  function writeSampleNdjson(): string {
+  function makeTempDir(): string {
     const dir = mkdtempSync(join(tmpdir(), "sof-loader-it-"));
     createdDirs.push(dir);
-    const lines = SAMPLE_PATIENTS.map((r) => JSON.stringify(r)).join("\n");
-    writeFileSync(join(dir, "Patient.ndjson"), lines + "\n", "utf-8");
+    return dir;
+  }
+
+  function writeNdjson(
+    directory: string,
+    resourceType: string,
+    lines: string[],
+  ): string {
+    const path = join(directory, `${resourceType}.ndjson`);
+    writeFileSync(path, lines.join("\n") + "\n", "utf-8");
+    return path;
+  }
+
+  function writeSampleNdjson(): string {
+    const dir = makeTempDir();
+    writeNdjson(
+      dir,
+      "Patient",
+      SAMPLE_PATIENTS.map((r) => JSON.stringify(r)),
+    );
     return dir;
   }
 
@@ -162,6 +202,53 @@ export function createLoaderIntegrationHarness(): LoaderIntegrationHarness {
     return summary.rowsLoaded;
   }
 
+  async function loadDirectory(
+    directory: string,
+    tableName: string,
+    resourceJsonDataType?: string,
+  ): Promise<number> {
+    const summary = await loadNdjsonFiles({
+      directory,
+      database: requireConfig(),
+      tableName,
+      resourceJsonDataType,
+      quiet: true,
+    });
+    return summary.rowsLoaded;
+  }
+
+  async function insertResource(
+    tableName: string,
+    resourceType: string,
+    json: string,
+  ): Promise<void> {
+    // The table name comes from makeTableName(), so it is test-controlled; the
+    // row values are parameterised.
+    await requirePool()
+      .request()
+      .input("resourceType", resourceType)
+      .input("json", json)
+      .query(
+        `INSERT INTO [dbo].[${tableName}] ([resource_type], [json])
+         VALUES (@resourceType, @json)`,
+      );
+  }
+
+  async function getResources(
+    tableName: string,
+  ): Promise<Array<{ resourceType: string; resource: unknown }>> {
+    const result = await requirePool()
+      .request()
+      .query(
+        `SELECT [resource_type], CAST([json] AS NVARCHAR(MAX)) AS [json]
+         FROM [dbo].[${tableName}] ORDER BY [id]`,
+      );
+    return result.recordset.map((row) => ({
+      resourceType: row.resource_type,
+      resource: JSON.parse(row.json),
+    }));
+  }
+
   async function getJsonColumnType(tableName: string): Promise<JsonColumnType> {
     const result = await requirePool()
       .request()
@@ -191,5 +278,11 @@ export function createLoaderIntegrationHarness(): LoaderIntegrationHarness {
     loadSample,
     getJsonColumnType,
     getRowCount,
+    getDatabaseConfig: requireConfig,
+    makeTempDir,
+    writeNdjson,
+    loadDirectory,
+    insertResource,
+    getResources,
   };
 }
