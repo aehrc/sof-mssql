@@ -125,7 +125,9 @@ export function createLoadCommand(): Command {
     .option("--user <user>", "Database username")
     .option("--password <password>", "Database password")
     .option("--database <database>", "Database name")
-    .option("--trust-server-certificate", "Trust server certificate", false)
+    // No commander default: an explicit `false` would shadow
+    // MSSQL_TRUST_SERVER_CERTIFICATE, which is resolved downstream.
+    .option("--trust-server-certificate", "Trust server certificate")
     .option(
       "--request-timeout <ms>",
       "Request timeout in milliseconds",
