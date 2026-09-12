@@ -1,8 +1,8 @@
 # 🔥 MSSQL on FHIR 🔥
 
 A TypeScript library and CLI tool for loading FHIR into Microsoft SQL Server,
-and transpiling [SQL on FHIR](https://sql-on-fhir.org/) view definitions into
-T-SQL queries.
+exporting it back out again, and transpiling
+[SQL on FHIR](https://sql-on-fhir.org/) view definitions into T-SQL queries.
 
 ## Features
 
@@ -21,6 +21,8 @@ T-SQL queries.
 - **WHERE clauses** - Supports view-level filtering with FHIRPath expressions
 - **Bulk NDJSON loader** - Built-in loader for importing FHIR resources from
   NDJSON files
+- **NDJSON exporter** - Streams resources back out to `{ResourceType}.ndjson`
+  files that `load` can consume again
 - Tested against **SQL Server 2017, 2019, 2022 and 2025**.
 
 ## Quick start
@@ -30,6 +32,9 @@ The easiest way to use sof-mssql is via `npx`:
 ```bash
 # Load FHIR resources from NDJSON files
 npx sof-mssql load ./data --host localhost --user sa --password pass --database fhir
+
+# Export them back out to NDJSON
+npx sof-mssql export ./out --host localhost --user sa --password pass --database fhir
 
 # Transpile a ViewDefinition from stdin to stdout
 npx sof-mssql transpile <some.ViewDefinition.json >output.sql
@@ -48,8 +53,9 @@ npm install sof-mssql
 
 ## CLI usage
 
-The CLI provides two main commands: `load` for bulk loading NDJSON files into
-SQL Server, and `transpile` for converting ViewDefinitions to T-SQL.
+The CLI provides three commands: `load` for bulk loading NDJSON files into SQL
+Server, `export` for writing them back out, and `transpile` for converting
+ViewDefinitions to T-SQL.
 
 ### Loading NDJSON files
 
@@ -118,6 +124,64 @@ filename and stored in the `resource_type` column.
 - `--progress` - Show progress bar
 - `--quiet` - Minimal output
 - `--continue-on-error` - Continue if a file fails
+
+### Exporting NDJSON files
+
+Write the resources in the table back out to NDJSON, one file per resource
+type:
+
+```bash
+# Export every resource type
+npx sof-mssql export ./out \
+  --host localhost \
+  --user sa \
+  --password yourpassword \
+  --database fhir
+
+# Export with environment variables
+export MSSQL_HOST=localhost MSSQL_USER=sa MSSQL_PASSWORD=pass MSSQL_DATABASE=fhir
+npx sof-mssql export ./out
+
+# Export a single resource type
+npx sof-mssql export ./out --resource-type Patient
+
+# Replace files from a previous export
+npx sof-mssql export ./out --overwrite
+```
+
+The output directory is created if it does not exist, and files are named
+`{ResourceType}.ndjson`, so an exported directory can be fed straight back into
+`load`. Rows are streamed and appended as they arrive, so a table much larger
+than available memory can be exported.
+
+**Database options:** the same as `load` (`--host`, `--port`, `--user`,
+`--password`, `--database`, `--trust-server-certificate`,
+`--request-timeout`).
+
+**Export options:**
+
+- `--table-name <name>` - Table name (default: `fhir_resources`)
+- `--schema-name <name>` - Schema name (default: `dbo`)
+- `--resource-type <type>` - Export only specific resource type
+- `--overwrite` - Replace existing output files
+
+**Output options:**
+
+- `--verbose` - Log each file as it completes
+- `--progress` - Show progress
+- `--quiet` - Minimal output
+
+**Fidelity:** the `json` column is written verbatim, so an export from an
+`NVARCHAR(MAX)` column reproduces each resource byte for byte. SQL Server's
+native `JSON` type (2025+) normalises documents when they are stored - for
+example insignificant whitespace between members is dropped - so an export from
+a native `JSON` column is an equivalent, but not necessarily byte-identical,
+rendering of what was loaded.
+
+**Safeguards:** the export fails before writing anything if an output file
+already exists (pass `--overwrite`), if a `resource_type` value is not a valid
+FHIR resource type name, or if a stored resource spans multiple lines and so
+cannot be represented in NDJSON.
 
 ### Transpiling ViewDefinitions
 
@@ -338,6 +402,37 @@ native `JSON` - for example a bounded `VARCHAR(100)` or `TEXT` that cannot hold 
 serialised FHIR resource - the loader fails fast with an error naming the
 offending type, before any rows are loaded, rather than writing into a column
 that would truncate or corrupt the data.
+
+### Exporting resources to NDJSON
+
+The exporter is the inverse of the loader, and is available programmatically as
+`exportNdjsonFiles`:
+
+```javascript
+import { exportNdjsonFiles } from 'sof-mssql';
+
+const summary = await exportNdjsonFiles({
+  directory: './out',
+  database: {
+    host: 'localhost',
+    user: 'sa',
+    password: process.env.MSSQL_PASSWORD,
+    database: 'fhir',
+  },
+  // Optional: restrict the export to a single resource type.
+  resourceType: 'Patient',
+  // Optional: replace files left by an earlier export.
+  overwrite: true,
+});
+
+console.log(`${summary.rowsWritten} rows in ${summary.filesWritten} file(s)`);
+// summary.files: [{ resourceType, path, rowsWritten }, ...]
+```
+
+Each resource type is streamed into its own file with back-pressure applied, so
+memory use does not grow with the size of the table. The same fidelity and
+safeguard behaviour described under
+[Exporting NDJSON files](#exporting-ndjson-files) applies.
 
 ### Working with ViewDefinition strings
 

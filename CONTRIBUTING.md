@@ -311,6 +311,21 @@ docker run -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=... -p 1433:1433 \
   -d mcr.microsoft.com/mssql/server:2025-latest
 ```
 
+**Loader and exporter integration tests**
+
+The loader (`src/loader/`) and exporter (`src/exporter/`) have database-backed
+tests alongside their unit tests, named `*.integration.test.ts`. They share the
+harness in `src/tests/utils/loaderIntegration.ts`, which owns the connection
+pool, creates uniquely named tables, and removes those tables and any temporary
+directories afterwards. Cases that depend on the native `JSON` type are skipped
+automatically via `harness.isNativeJsonSupported()`, so the same files run on
+every supported server version.
+
+`src/exporter/cli.integration.test.ts` runs the `export` command as a child
+process (`npx tsx src/cli.ts export ...`) configured only through the `MSSQL_*`
+environment variables, which covers the commander wiring and the process exit
+codes. It needs the dev dependencies installed, not just a built `dist/`.
+
 **Running tests**
 
 ```bash

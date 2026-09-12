@@ -1,6 +1,7 @@
 /**
  * SQL on FHIR MS SQL Server library.
- * Main API for transpiling ViewDefinitions to T-SQL queries.
+ * Main API for transpiling ViewDefinitions to T-SQL queries, and for loading
+ * and exporting FHIR resources as NDJSON.
  */
 
 export {
@@ -16,6 +17,10 @@ export {
 export { ViewDefinitionParser } from "./parser.js";
 export { QueryGenerator, QueryGeneratorOptions } from "./queryGenerator";
 export { Transpiler, TranspilerContext } from "./fhirpath/transpiler";
+
+// The NDJSON loader and exporter, usable without the CLI.
+export * from "./loader/index.js";
+export * from "./exporter/index.js";
 
 import { ViewDefinitionParser } from "./parser.js";
 import { QueryGenerator, QueryGeneratorOptions } from "./queryGenerator";

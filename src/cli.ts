@@ -2,12 +2,13 @@
 
 /**
  * CLI for SQL on FHIR tooling.
- * Supports transpiling ViewDefinitions and loading NDJSON data.
+ * Supports transpiling ViewDefinitions, and loading and exporting NDJSON data.
  */
 
 import { Command } from "commander";
 import { readFileSync, writeFileSync } from "fs";
 import { SqlOnFhir } from "./index.js";
+import { createExportCommand } from "./export.js";
 import { createLoadCommand } from "./load.js";
 
 /**
@@ -88,6 +89,7 @@ async function main(): Promise<void> {
   // Add subcommands.
   program.addCommand(createTranspileCommand());
   program.addCommand(createLoadCommand());
+  program.addCommand(createExportCommand());
 
   // Parse arguments.
   await program.parseAsync(process.argv);
